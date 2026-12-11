@@ -266,6 +266,10 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
     [window->ns.view setWantsBestResolutionOpenGLSurface:window->ns.scaleFramebuffer];
 #pragma clang diagnostic pop
 
+    // GLFW reports the framebuffer's size through MGLscaleFramebufferSize, so
+    // MooGL may draw the window smaller under MGL_RENDER_SCALE
+    MGLenableRenderScale(window->context.mgl.ctx);
+
     MGLRenderer *renderer = [[MGLRenderer alloc] init];
     assert(renderer);
 
@@ -274,6 +278,9 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
     [window->context.mgl.renderer createMGLRendererAndBindToContext: window->context.mgl.ctx view: window->ns.view];
 
     //[window->context.mgl.object setView: window->ns.view];
+
+    // the size taken as the window was made, before it had a context
+    _glfwGetFramebufferSizeCocoa(window, &window->ns.fbWidth, &window->ns.fbHeight);
 
     if (getenv("MGL_DEBUG_CONTEXT"))
         fprintf(stderr, "MGLCTX: _glfwCreateContextMGL ran, ctx=%p renderer=%p view=%p\n",
