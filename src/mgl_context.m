@@ -170,6 +170,15 @@ static void destroyContextMGL(_GLFWwindow* window)
 //////                       GLFW internal API                      //////
 //////////////////////////////////////////////////////////////////////////
 
+// The size MooGL draws a window of width x height at: smaller under
+// MGL_RENDER_SCALE, for a context it was turned on for
+//
+void _glfwScaleFramebufferSizeMGL(_GLFWwindow* window, int* width, int* height)
+{
+    if (window->context.mgl.ctx && _glfw.mgl.ScaleFramebufferSize)
+        _glfw.mgl.ScaleFramebufferSize(window->context.mgl.ctx, width, height);
+}
+
 // Initialize OpenGL support
 //
 GLFWbool _glfwInitMGL(void)
@@ -193,6 +202,12 @@ GLFWbool _glfwInitMGL(void)
                         "MGL: Failed to locate libmgl.dylib");
         return GLFW_FALSE;
     }
+
+    // not linked by name: a MooGL without MGL_RENDER_SCALE leaves them NULL
+    _glfw.mgl.EnableRenderScale = (float (*)(GLMContext))
+        dlsym(_glfw.mgl.handle, "MGLenableRenderScale");
+    _glfw.mgl.ScaleFramebufferSize = (void (*)(GLMContext, int*, int*))
+        dlsym(_glfw.mgl.handle, "MGLscaleFramebufferSize");
 
     return GLFW_TRUE;
 }
@@ -268,7 +283,8 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
 
     // GLFW reports the framebuffer's size through MGLscaleFramebufferSize, so
     // MooGL may draw the window smaller under MGL_RENDER_SCALE
-    MGLenableRenderScale(window->context.mgl.ctx);
+    if (_glfw.mgl.EnableRenderScale)
+        _glfw.mgl.EnableRenderScale(window->context.mgl.ctx);
 
     MGLRenderer *renderer = [[MGLRenderer alloc] init];
     assert(renderer);

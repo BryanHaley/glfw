@@ -35,20 +35,23 @@
 //       having been (according to documentation) added in Mac OS X 10.7
 #define NSWindowCollectionBehaviorFullScreenNone (1 << 9)
 
-// The framebuffer's size in pixels: the view's backing size, or the smaller
-// size MooGL draws the window at when MGL_RENDER_SCALE is on for its context
+// The framebuffer's size in pixels: the view's backing size, or the size
+// MooGL draws the window at. MooGL draws at the backing scale only for a view
+// that wants the best resolution (GLFW_SCALE_FRAMEBUFFER, on by default), and
+// otherwise at the view's size in points, which convertRectToBacking does not
+// follow; and smaller still when MGL_RENDER_SCALE is on for its context.
 //
 static NSRect framebufferRect(_GLFWwindow* window, NSRect contentRect)
 {
-    NSRect fbRect = [window->ns.view convertRectToBacking:contentRect];
+    if (!window->context.mgl.ctx)
+        return [window->ns.view convertRectToBacking:contentRect];
 
-    if (window->context.mgl.ctx)
-    {
-        int width = (int) fbRect.size.width, height = (int) fbRect.size.height;
+    NSRect fbRect = window->ns.scaleFramebuffer ? [window->ns.view convertRectToBacking:contentRect]
+                                                : contentRect;
+    int width = (int) fbRect.size.width, height = (int) fbRect.size.height;
 
-        MGLscaleFramebufferSize(window->context.mgl.ctx, &width, &height);
-        fbRect.size = NSMakeSize(width, height);
-    }
+    _glfwScaleFramebufferSizeMGL(window, &width, &height);
+    fbRect.size = NSMakeSize(width, height);
 
     return fbRect;
 }
