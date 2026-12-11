@@ -301,6 +301,20 @@ void _glfwSplitBPP(int bpp, int* red, int* green, int* blue)
 //////                        GLFW public API                       //////
 //////////////////////////////////////////////////////////////////////////
 
+// A NULL monitor is what glfwGetPrimaryMonitor returns when there is none,
+// which on macOS includes every display being asleep (asleep displays are not
+// listed). Programs commonly pass that straight to glfwGetVideoMode; it was
+// read through (a crash at NULL plus the offset of the platform data). Each
+// monitor function reports it and gives its failure value instead.
+//
+#define _GLFW_REQUIRE_MONITOR(monitor, ...)                                   \
+    if (!(monitor))                                                           \
+    {                                                                         \
+        _glfwInputError(GLFW_PLATFORM_ERROR,                                  \
+                        "No monitor (NULL): no display is connected and awake"); \
+        return __VA_ARGS__;                                                   \
+    }
+
 GLFWAPI GLFWmonitor** glfwGetMonitors(int* count)
 {
     assert(count != NULL);
@@ -326,7 +340,6 @@ GLFWAPI GLFWmonitor* glfwGetPrimaryMonitor(void)
 GLFWAPI void glfwGetMonitorPos(GLFWmonitor* handle, int* xpos, int* ypos)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     if (xpos)
         *xpos = 0;
@@ -334,6 +347,7 @@ GLFWAPI void glfwGetMonitorPos(GLFWmonitor* handle, int* xpos, int* ypos)
         *ypos = 0;
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(monitor);
 
     _glfw.platform.getMonitorPos(monitor, xpos, ypos);
 }
@@ -343,7 +357,6 @@ GLFWAPI void glfwGetMonitorWorkarea(GLFWmonitor* handle,
                                     int* width, int* height)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     if (xpos)
         *xpos = 0;
@@ -355,6 +368,7 @@ GLFWAPI void glfwGetMonitorWorkarea(GLFWmonitor* handle,
         *height = 0;
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(monitor);
 
     _glfw.platform.getMonitorWorkarea(monitor, xpos, ypos, width, height);
 }
@@ -362,7 +376,6 @@ GLFWAPI void glfwGetMonitorWorkarea(GLFWmonitor* handle,
 GLFWAPI void glfwGetMonitorPhysicalSize(GLFWmonitor* handle, int* widthMM, int* heightMM)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     if (widthMM)
         *widthMM = 0;
@@ -370,6 +383,7 @@ GLFWAPI void glfwGetMonitorPhysicalSize(GLFWmonitor* handle, int* widthMM, int* 
         *heightMM = 0;
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(monitor);
 
     if (widthMM)
         *widthMM = monitor->widthMM;
@@ -381,7 +395,6 @@ GLFWAPI void glfwGetMonitorContentScale(GLFWmonitor* handle,
                                         float* xscale, float* yscale)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     if (xscale)
         *xscale = 0.f;
@@ -389,33 +402,34 @@ GLFWAPI void glfwGetMonitorContentScale(GLFWmonitor* handle,
         *yscale = 0.f;
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(monitor);
     _glfw.platform.getMonitorContentScale(monitor, xscale, yscale);
 }
 
 GLFWAPI const char* glfwGetMonitorName(GLFWmonitor* handle)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_REQUIRE_MONITOR(monitor, NULL);
     return monitor->name;
 }
 
 GLFWAPI void glfwSetMonitorUserPointer(GLFWmonitor* handle, void* pointer)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(monitor);
     monitor->userPointer = pointer;
 }
 
 GLFWAPI void* glfwGetMonitorUserPointer(GLFWmonitor* handle)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_REQUIRE_MONITOR(monitor, NULL);
     return monitor->userPointer;
 }
 
@@ -429,12 +443,12 @@ GLFWAPI GLFWmonitorfun glfwSetMonitorCallback(GLFWmonitorfun cbfun)
 GLFWAPI const GLFWvidmode* glfwGetVideoModes(GLFWmonitor* handle, int* count)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
     assert(count != NULL);
 
     *count = 0;
 
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_REQUIRE_MONITOR(monitor, NULL);
 
     if (!refreshVideoModes(monitor))
         return NULL;
@@ -446,9 +460,9 @@ GLFWAPI const GLFWvidmode* glfwGetVideoModes(GLFWmonitor* handle, int* count)
 GLFWAPI const GLFWvidmode* glfwGetVideoMode(GLFWmonitor* handle)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_REQUIRE_MONITOR(monitor, NULL);
 
     if (!_glfw.platform.getVideoMode(monitor, &monitor->currentMode))
         return NULL;
@@ -462,11 +476,11 @@ GLFWAPI void glfwSetGamma(GLFWmonitor* handle, float gamma)
     unsigned short* values;
     GLFWgammaramp ramp;
     const GLFWgammaramp* original;
-    assert(handle != NULL);
     assert(gamma > 0.f);
     assert(gamma <= FLT_MAX);
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(handle);
 
     if (gamma != gamma || gamma <= 0.f || gamma > FLT_MAX)
     {
@@ -506,9 +520,9 @@ GLFWAPI void glfwSetGamma(GLFWmonitor* handle, float gamma)
 GLFWAPI const GLFWgammaramp* glfwGetGammaRamp(GLFWmonitor* handle)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
 
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+    _GLFW_REQUIRE_MONITOR(monitor, NULL);
 
     _glfwFreeGammaArrays(&monitor->currentRamp);
     if (!_glfw.platform.getGammaRamp(monitor, &monitor->currentRamp))
@@ -520,7 +534,6 @@ GLFWAPI const GLFWgammaramp* glfwGetGammaRamp(GLFWmonitor* handle)
 GLFWAPI void glfwSetGammaRamp(GLFWmonitor* handle, const GLFWgammaramp* ramp)
 {
     _GLFWmonitor* monitor = (_GLFWmonitor*) handle;
-    assert(monitor != NULL);
     assert(ramp != NULL);
     assert(ramp->size > 0);
     assert(ramp->red != NULL);
@@ -528,6 +541,7 @@ GLFWAPI void glfwSetGammaRamp(GLFWmonitor* handle, const GLFWgammaramp* ramp)
     assert(ramp->blue != NULL);
 
     _GLFW_REQUIRE_INIT();
+    _GLFW_REQUIRE_MONITOR(monitor);
 
     if (ramp->size <= 0)
     {

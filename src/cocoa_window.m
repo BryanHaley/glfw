@@ -812,7 +812,12 @@ static GLFWbool createNativeWindow(_GLFWwindow* window,
         GLFWvidmode mode;
         int xpos, ypos;
 
-        _glfwGetVideoModeCocoa(window->monitor, &mode);
+        // a monitor without a current mode (asleep): the size asked for
+        if (!_glfwGetVideoModeCocoa(window->monitor, &mode))
+        {
+            mode.width = wndconfig->width;
+            mode.height = wndconfig->height;
+        }
         _glfwGetMonitorPosCocoa(window->monitor, &xpos, &ypos);
 
         contentRect = NSMakeRect(xpos, ypos, mode.width, mode.height);

@@ -361,10 +361,12 @@ void _glfwPollMonitorsCocoa(void)
 
         _glfw_free(name);
 
+        // NULL when the display has no current mode (asleep, or going away)
         CGDisplayModeRef mode = CGDisplayCopyDisplayMode(displays[i]);
-        if (CGDisplayModeGetRefreshRate(mode) == 0.0)
+        if (!mode || CGDisplayModeGetRefreshRate(mode) == 0.0)
             monitor->ns.fallbackRefreshRate = getFallbackRefreshRate(displays[i]);
-        CGDisplayModeRelease(mode);
+        if (mode)
+            CGDisplayModeRelease(mode);
 
         _glfwInputMonitor(monitor, GLFW_CONNECTED, _GLFW_INSERT_LAST);
     }
@@ -384,13 +386,20 @@ void _glfwPollMonitorsCocoa(void)
 void _glfwSetVideoModeCocoa(_GLFWmonitor* monitor, const GLFWvidmode* desired)
 {
     GLFWvidmode current;
-    _glfwGetVideoModeCocoa(monitor, &current);
+    if (!_glfwGetVideoModeCocoa(monitor, &current))
+        return;
 
     const GLFWvidmode* best = _glfwChooseVideoMode(monitor, desired);
-    if (_glfwCompareVideoModes(&current, best) == 0)
+    if (!best || _glfwCompareVideoModes(&current, best) == 0)
         return;
 
     CFArrayRef modes = CGDisplayCopyAllDisplayModes(monitor->ns.displayID, NULL);
+    if (!modes)
+    {
+        _glfwInputError(GLFW_PLATFORM_ERROR, "Cocoa: Failed to query display modes");
+        return;
+    }
+
     const CFIndex count = CFArrayGetCount(modes);
     CGDisplayModeRef native = NULL;
 
@@ -466,14 +475,23 @@ void _glfwGetMonitorContentScaleCocoa(_GLFWmonitor* monitor,
 {
     @autoreleasepool {
 
+    // the zeros glfwGetMonitorContentScale set stay, rather than 0/0
     if (!monitor->ns.screen)
     {
         _glfwInputError(GLFW_PLATFORM_ERROR,
                         "Cocoa: Cannot query content scale without screen");
+        return;
     }
 
     const NSRect points = [monitor->ns.screen frame];
     const NSRect pixels = [monitor->ns.screen convertRectToBacking:points];
+
+    if (points.size.width <= 0 || points.size.height <= 0)
+    {
+        _glfwInputError(GLFW_PLATFORM_ERROR,
+                        "Cocoa: Cannot query content scale of an empty screen");
+        return;
+    }
 
     if (xscale)
         *xscale = (float) (pixels.size.width / points.size.width);
@@ -493,6 +511,7 @@ void _glfwGetMonitorWorkareaCocoa(_GLFWmonitor* monitor,
     {
         _glfwInputError(GLFW_PLATFORM_ERROR,
                         "Cocoa: Cannot query workarea without screen");
+        return;
     }
 
     const NSRect frameRect = [monitor->ns.screen visibleFrame];
@@ -516,6 +535,14 @@ GLFWvidmode* _glfwGetVideoModesCocoa(_GLFWmonitor* monitor, int* count)
     *count = 0;
 
     CFArrayRef modes = CGDisplayCopyAllDisplayModes(monitor->ns.displayID, NULL);
+    if (!modes || CFArrayGetCount(modes) == 0)
+    {
+        if (modes)
+            CFRelease(modes);
+        _glfwInputError(GLFW_PLATFORM_ERROR, "Cocoa: Failed to query display modes");
+        return NULL;
+    }
+
     const CFIndex found = CFArrayGetCount(modes);
     GLFWvidmode* result = _glfw_calloc(found, sizeof(GLFWvidmode));
 
@@ -572,14 +599,25 @@ GLFWbool _glfwGetGammaRampCocoa(_GLFWmonitor* monitor, GLFWgammaramp* ramp)
     @autoreleasepool {
 
     uint32_t size = CGDisplayGammaTableCapacity(monitor->ns.displayID);
+    if (size == 0)
+    {
+        _glfwInputError(GLFW_PLATFORM_ERROR, "Cocoa: Failed to query gamma ramp size");
+        return GLFW_FALSE;
+    }
+
     CGGammaValue* values = _glfw_calloc(size * 3, sizeof(CGGammaValue));
 
-    CGGetDisplayTransferByTable(monitor->ns.displayID,
-                                size,
-                                values,
-                                values + size,
-                                values + size * 2,
-                                &size);
+    if (CGGetDisplayTransferByTable(monitor->ns.displayID,
+                                    size,
+                                    values,
+                                    values + size,
+                                    values + size * 2,
+                                    &size) != kCGErrorSuccess || size == 0)
+    {
+        _glfw_free(values);
+        _glfwInputError(GLFW_PLATFORM_ERROR, "Cocoa: Failed to query gamma ramp");
+        return GLFW_FALSE;
+    }
 
     _glfwAllocGammaArrays(ramp, size);
 
@@ -609,11 +647,14 @@ void _glfwSetGammaRampCocoa(_GLFWmonitor* monitor, const GLFWgammaramp* ramp)
         values[i + ramp->size * 2] = ramp->blue[i] / 65535.f;
     }
 
-    CGSetDisplayTransferByTable(monitor->ns.displayID,
-                                ramp->size,
-                                values,
-                                values + ramp->size,
-                                values + ramp->size * 2);
+    if (CGSetDisplayTransferByTable(monitor->ns.displayID,
+                                    ramp->size,
+                                    values,
+                                    values + ramp->size,
+                                    values + ramp->size * 2) != kCGErrorSuccess)
+    {
+        _glfwInputError(GLFW_PLATFORM_ERROR, "Cocoa: Failed to set gamma ramp");
+    }
 
     _glfw_free(values);
 
