@@ -170,6 +170,15 @@ static void destroyContextMGL(_GLFWwindow* window)
 //////                       GLFW internal API                      //////
 //////////////////////////////////////////////////////////////////////////
 
+// The size MooGL draws a window of width x height at: smaller under
+// MGL_RENDER_SCALE, for a context it was turned on for
+//
+void _glfwScaleFramebufferSizeMGL(_GLFWwindow* window, int* width, int* height)
+{
+    if (window->context.mgl.ctx && _glfw.mgl.ScaleFramebufferSize)
+        _glfw.mgl.ScaleFramebufferSize(window->context.mgl.ctx, width, height);
+}
+
 // Initialize OpenGL support
 //
 GLFWbool _glfwInitMGL(void)
@@ -193,6 +202,12 @@ GLFWbool _glfwInitMGL(void)
                         "MGL: Failed to locate libmgl.dylib");
         return GLFW_FALSE;
     }
+
+    // not linked by name: a MooGL without MGL_RENDER_SCALE leaves them NULL
+    _glfw.mgl.EnableRenderScale = (float (*)(GLMContext))
+        dlsym(_glfw.mgl.handle, "MGLenableRenderScale");
+    _glfw.mgl.ScaleFramebufferSize = (void (*)(GLMContext, int*, int*))
+        dlsym(_glfw.mgl.handle, "MGLscaleFramebufferSize");
 
     return GLFW_TRUE;
 }
@@ -266,6 +281,11 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
     [window->ns.view setWantsBestResolutionOpenGLSurface:window->ns.scaleFramebuffer];
 #pragma clang diagnostic pop
 
+    // GLFW reports the framebuffer's size through MGLscaleFramebufferSize, so
+    // MooGL may draw the window smaller under MGL_RENDER_SCALE
+    if (_glfw.mgl.EnableRenderScale)
+        _glfw.mgl.EnableRenderScale(window->context.mgl.ctx);
+
     MGLRenderer *renderer = [[MGLRenderer alloc] init];
     assert(renderer);
 
@@ -274,6 +294,9 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
     [window->context.mgl.renderer createMGLRendererAndBindToContext: window->context.mgl.ctx view: window->ns.view];
 
     //[window->context.mgl.object setView: window->ns.view];
+
+    // the size taken as the window was made, before it had a context
+    _glfwGetFramebufferSizeCocoa(window, &window->ns.fbWidth, &window->ns.fbHeight);
 
     if (getenv("MGL_DEBUG_CONTEXT"))
         fprintf(stderr, "MGLCTX: _glfwCreateContextMGL ran, ctx=%p renderer=%p view=%p\n",
