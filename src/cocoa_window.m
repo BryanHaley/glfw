@@ -35,6 +35,27 @@
 //       having been (according to documentation) added in Mac OS X 10.7
 #define NSWindowCollectionBehaviorFullScreenNone (1 << 9)
 
+// The framebuffer's size in pixels: the view's backing size, or the size
+// MooGL draws the window at. MooGL draws at the backing scale only for a view
+// that wants the best resolution (GLFW_SCALE_FRAMEBUFFER, on by default), and
+// otherwise at the view's size in points, which convertRectToBacking does not
+// follow; and smaller still when MGL_RENDER_SCALE is on for its context.
+//
+static NSRect framebufferRect(_GLFWwindow* window, NSRect contentRect)
+{
+    if (!window->context.mgl.ctx)
+        return [window->ns.view convertRectToBacking:contentRect];
+
+    NSRect fbRect = window->ns.scaleFramebuffer ? [window->ns.view convertRectToBacking:contentRect]
+                                                : contentRect;
+    int width = (int) fbRect.size.width, height = (int) fbRect.size.height;
+
+    _glfwScaleFramebufferSizeMGL(window, &width, &height);
+    fbRect.size = NSMakeSize(width, height);
+
+    return fbRect;
+}
+
 // Returns whether the cursor is in the content area of the specified window
 //
 static GLFWbool cursorInContentArea(_GLFWwindow* window)
@@ -242,7 +263,7 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
     }
 
     const NSRect contentRect = [window->ns.view frame];
-    const NSRect fbRect = [window->ns.view convertRectToBacking:contentRect];
+    const NSRect fbRect = framebufferRect(window, contentRect);
 
     if (fbRect.size.width != window->ns.fbWidth ||
         fbRect.size.height != window->ns.fbHeight)
@@ -507,9 +528,10 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
 - (void)viewDidChangeBackingProperties
 {
     const NSRect contentRect = [window->ns.view frame];
-    const NSRect fbRect = [window->ns.view convertRectToBacking:contentRect];
-    const float xscale = fbRect.size.width / contentRect.size.width;
-    const float yscale = fbRect.size.height / contentRect.size.height;
+    const NSRect backingRect = [window->ns.view convertRectToBacking:contentRect];
+    const NSRect fbRect = framebufferRect(window, contentRect);
+    const float xscale = backingRect.size.width / contentRect.size.width;
+    const float yscale = backingRect.size.height / contentRect.size.height;
 
     if (xscale != window->ns.xscale || yscale != window->ns.yscale)
     {
@@ -790,7 +812,12 @@ static GLFWbool createNativeWindow(_GLFWwindow* window,
         GLFWvidmode mode;
         int xpos, ypos;
 
-        _glfwGetVideoModeCocoa(window->monitor, &mode);
+        // a monitor without a current mode (asleep): the size asked for
+        if (!_glfwGetVideoModeCocoa(window->monitor, &mode))
+        {
+            mode.width = wndconfig->width;
+            mode.height = wndconfig->height;
+        }
         _glfwGetMonitorPosCocoa(window->monitor, &xpos, &ypos);
 
         contentRect = NSMakeRect(xpos, ypos, mode.width, mode.height);
@@ -1132,7 +1159,7 @@ void _glfwGetFramebufferSizeCocoa(_GLFWwindow* window, int* width, int* height)
     @autoreleasepool {
 
     const NSRect contentRect = [window->ns.view frame];
-    const NSRect fbRect = [window->ns.view convertRectToBacking:contentRect];
+    const NSRect fbRect = framebufferRect(window, contentRect);
 
     if (width)
         *width = (int) fbRect.size.width;

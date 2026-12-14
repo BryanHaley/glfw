@@ -136,6 +136,10 @@ typedef struct _GLFWcontextMGL
 typedef struct _GLFWlibraryMGL
 {
     void *      handle;
+    // MGL_RENDER_SCALE's entry points, looked up at run time so this library
+    // also loads with a MooGL that predates them (and then nothing is scaled)
+    float       (*EnableRenderScale)(GLMContext);
+    void        (*ScaleFramebufferSize)(GLMContext, int*, int*);
 } _GLFWlibraryMGL;
 
 // Cocoa-specific per-window data
@@ -303,4 +307,5 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
                                const _GLFWctxconfig* ctxconfig,
                                const _GLFWfbconfig* fbconfig);
 void _glfwDestroyContextMGL(_GLFWwindow* window);
+void _glfwScaleFramebufferSizeMGL(_GLFWwindow* window, int* width, int* height);
 
