@@ -45,6 +45,12 @@ GLMContext createGLMContextProfile(GLenum format, GLenum type,
 void MGLsetCurrentContext(GLMContext ctx);
 void MGLswapBuffers(GLMContext ctx);
 void MGLsetSwapInterval(GLMContext ctx, int interval);
+void MGLset(GLMContext ctx, GLenum param, GLuint value);
+
+// MGLset's options, as MGLContext.h has them
+#define MGL_ACCUM_BITS     0x10001
+#define MGL_SINGLE_BUFFER  0x10002
+#define MGL_WINDOW_SAMPLES 0x10003
 
 static void makeContextCurrentMGL(_GLFWwindow* window)
 {
@@ -244,6 +250,12 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
         return GLFW_FALSE;
     }
 
+    if (fbconfig->stereo)
+    {
+        _glfwInputError(GLFW_FORMAT_UNAVAILABLE, "MGL: Stereo rendering is not supported");
+        return GLFW_FALSE;
+    }
+
     const GLFWbool stencil = fbconfig->stencilBits > 0;
 
     // a core context only when asked for one; a program that names no
@@ -263,6 +275,11 @@ GLFWbool _glfwCreateContextMGL(_GLFWwindow* window,
     if (ctxconfig->noerror || ctxconfig->debug)
         MGLsetContextFlags(window->context.mgl.ctx, (ctxconfig->noerror ? GL_CONTEXT_FLAG_NO_ERROR_BIT : 0) |
                                                     (ctxconfig->debug ? GL_CONTEXT_FLAG_DEBUG_BIT : 0));
+
+    MGLset(window->context.mgl.ctx, MGL_SINGLE_BUFFER, !fbconfig->doublebuffer);
+    MGLset(window->context.mgl.ctx, MGL_ACCUM_BITS, fbconfig->accumRedBits > 0 || fbconfig->accumGreenBits > 0 ||
+                                                    fbconfig->accumBlueBits > 0 || fbconfig->accumAlphaBits > 0);
+    MGLset(window->context.mgl.ctx, MGL_WINDOW_SAMPLES, fbconfig->samples > 0 ? (GLuint)fbconfig->samples : 0);
 
     if (window->context.mgl.ctx == nil)
     {
